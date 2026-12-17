@@ -24,6 +24,15 @@ Builds against [`bastardkb/bastardkb-qmk`](https://github.com/bastardkb/bastardk
 The pointer layer is also the auto mouse layer (`AUTO_MOUSE_DEFAULT_LAYER 4`):
 touching the trackpad activates it.
 
+## Typing and layer shortcuts
+
+- Chordal Hold treats quick same-hand rolls on mod-taps as letters. For a
+  shortcut, use the modifier on the opposite hand (e.g. hold `K` and tap `C`
+  for Ctrl+C), or wait out the tapping term before a same-hand shortcut.
+  Permissive Hold recognizes a nested tap rather than activating a modifier
+  immediately on the next key press. Layer-taps, including `Z` and `/`, still
+  accept either hand.
+
 ## Pointer layer
 
 ```
