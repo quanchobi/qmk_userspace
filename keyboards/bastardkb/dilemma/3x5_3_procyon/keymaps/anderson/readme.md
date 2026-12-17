@@ -80,6 +80,29 @@ Other module keycodes not mapped here: `DPI_RMOD`, `S_D_RMOD`, `SNP_TOG`,
 - Row 14: active modifiers.
 - Row 15: Num/Caps/Scroll Lock and WPM.
 
+### Canopy mockup
+
+The [Canopy Aseprite project](oled/canopy.aseprite) uses a vertical banking
+pose, a fig in the bat's mouth and a fruiting branch beside the readouts.
+The `Bank` tag holds the eight-frame loop. The [seven other layer guides](oled/canopy-guides.png)
+use a small profile portrait. This is a 128×128 monochrome preview, not part
+of the firmware.
+
+![Banking fruit bat](oled/canopy.gif)
+
+### Nightshift mockups
+
+These are design previews, not compiled into the firmware. The
+[Aseprite source](oled/nightshift.aseprite) has two six-frame flight loops
+and seven layer guides per pet. Each screen is 128×128, black and white.
+The small split keyboard marks which hand the guide shows. Inverted status
+labels show sample states: Ctrl on Navigation, Layer Lock on Numeral and
+Caps Word on Symbols.
+
+![Fig bat flight loop](oled/fig-bat.gif)
+
+[Fig bat layers](oled/bat-guides.png) · [Compare both pets](oled/nightshift.gif) · [Anurognathus layers](oled/anuro-guides.png)
+
 ## Building
 
 ```sh
