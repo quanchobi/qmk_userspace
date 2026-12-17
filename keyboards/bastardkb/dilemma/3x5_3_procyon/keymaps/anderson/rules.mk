@@ -13,3 +13,8 @@ endif
 WPM_ENABLE = yes
 CAPS_WORD_ENABLE = yes
 LAYER_LOCK_ENABLE = yes
+
+ifeq ($(TAP_MODEL),yes)
+    OPT_DEFS += -DTAP_MODEL_ENABLE
+    SRC += tap_model.c
+endif

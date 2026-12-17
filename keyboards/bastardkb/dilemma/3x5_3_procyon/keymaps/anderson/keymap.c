@@ -27,9 +27,11 @@
 #define PT_SLSH LT(LAYER_POINTER, KC_SLSH)
 #define DEL_MAC LT(LAYER_MACROS, KC_DEL)
 
+#ifndef TAP_MODEL_ENABLE
 bool get_chordal_hold(uint16_t tap_hold_keycode, keyrecord_t *tap_hold_record, uint16_t other_keycode, keyrecord_t *other_record) {
     return IS_QK_LAYER_TAP(tap_hold_keycode) || get_chordal_hold_default(tap_hold_record, other_record);
 }
+#endif
 
 #ifndef POINTING_DEVICE_ENABLE
 #    define DRGSCRL KC_NO

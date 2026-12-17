@@ -3,6 +3,9 @@
 #include "layers.h"
 #include "transactions.h"
 #include "roost_frames.h"
+#ifdef TAP_MODEL_ENABLE
+#    include "tap_model.h"
+#endif
 #include OLED_FONT_H
 
 _Static_assert(OLED_DISPLAY_WIDTH == 128 && OLED_DISPLAY_HEIGHT == 128, "Roost requires a 128x128 OLED");
@@ -15,6 +18,10 @@ typedef struct {
     bool     caps_word : 1;
     uint8_t  locks;
     uint8_t  recording;
+#ifdef TAP_MODEL_ENABLE
+    bool     model_enabled;
+    uint8_t  overrides;
+#endif
 } roost_status_t;
 
 _Static_assert(sizeof(roost_status_t) <= RPC_M2S_BUFFER_SIZE, "OLED status exceeds the split RPC buffer");
@@ -40,6 +47,10 @@ static roost_status_t local_status(void) {
         .sniping   = bkpd_mode_is_sniping(),
         .caps_word = is_caps_word_on(),
         .recording = recording_slot,
+#ifdef TAP_MODEL_ENABLE
+        .model_enabled = tap_model_enabled,
+        .overrides     = tap_model_overrides,
+#endif
     };
     for (uint8_t layer = 1; layer <= LAYER_MACROS; ++layer) {
         if (is_layer_locked(layer)) {
@@ -171,6 +182,10 @@ static void draw_status(uint8_t layer, roost_status_t status) {
 
         if (layer == LAYER_POINTER) {
             snprintf(text, sizeof(text), "MODE %s%s", mode_name(status), stacked ? "+" : "");
+#ifdef TAP_MODEL_ENABLE
+        } else if (layer == LAYER_MACROS) {
+            snprintf(text, sizeof(text), "G %s %u", status.model_enabled ? "ON" : "OFF", (unsigned)status.overrides);
+#endif
         } else if (layer == LAYER_MEDIA || layer == LAYER_MACROS) {
             snprintf(text, sizeof(text), "HOLD %s", layer == LAYER_MEDIA ? "ESC" : "DEL");
         } else {

@@ -40,6 +40,58 @@ touching the trackpad activates it.
   `Backspace` or `Enter` and tap `H` to lock Numeral or Symbols. Release the
   thumb, then tap the same `G` or `H` again to unlock.
 
+## Optional home-row experiment
+
+Build with `qmk compile -kb bastardkb/dilemma/3x5_3_procyon -km anderson -e TAP_MODEL=yes`
+and flash both halves. Ordinary builds omit the model. The experimental
+build starts with normal Chordal Hold. Hold Delete until the Macros guide
+appears, then tap the unused G position to switch the model on or off.
+The guide shows `G ON` or `G OFF` and a count of holds changed to taps
+since power-up (maximum 255). Rebooting turns it off and clears the count.
+
+Try alternating the two settings in a scratch buffer. Compare words like
+`file`, `do` and `also`, then test intentional Shift+I and Ctrl+O after
+typing. A very fast shortcut can become two letters. The counter measures
+interventions, regardless of whether you wanted them.
+
+### How the model decides
+
+[tap_model.c](tap_model.c) uses a 4-input, 4-ReLU, 1-output network with
+25 hand-written signed 8-bit weights and biases. It uses 32-bit integer
+accumulators. Each hidden row contains the weights for the following inputs
+in order, followed by its bias.
+
+1. Milliseconds between the two key presses.
+2. Milliseconds the second key was held.
+3. Time from the preceding letter or Space release to the first press,
+   in 10 ms units.
+4. A flag for Ctrl, Alt or GUI on the first key. Shift gets zero.
+
+Only a positive score changes a hold to a tap. The decision runs on the
+second key's release, while the first is still held. It adds no timeout.
+The model looks at opposite-hand home-row mod taps followed by letters on
+Base, within 450 ms of recent typing. Existing Flow Tap decisions stand.
+Layer taps, same-hand rolls and Ctrl+B/C/D/Z keep their normal QMK behavior.
+There is no training, persistent typing history or host software.
+
+### Replaying the experiment
+
+From this keymap directory, use a disposable BastardKB QMK checkout with
+its test dependencies installed. The commands assume the test directory
+doesn't exist yet.
+
+```sh
+cp -R tests/roost_tap_model "$QMK_HOME/tests/" &&
+cp tap_model.c tap_model.h layers.h "$QMK_HOME/tests/roost_tap_model/" &&
+make -C "$QMK_HOME" test:roost_tap_model
+```
+
+The host tests replay key events through QMK with Chordal Hold, Permissive
+Hold and the default 150 ms Flow Tap term. They check USB reports with the
+model off and on. With QMK revision `74f820a6`, the sweep changed 16 of 280
+synthetic pairs (10 Shift, 6 Ctrl). None changed with the 80 ms or 600 ms
+pause. These cases have no labels for user intent, so accuracy is unknown.
+
 ## Dynamic macros
 
 Hold `Delete` with your right thumb and tap a key on the left.
