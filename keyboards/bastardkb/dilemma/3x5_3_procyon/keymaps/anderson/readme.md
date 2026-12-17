@@ -70,15 +70,37 @@ Other module keycodes not mapped here: `DPI_RMOD`, `S_D_RMOD`, `SNP_TOG`,
 `PHIST_TOG`, `PBRIGHT_TOG`, `INVX`, `INVY`, `PCUSTOM1`–`PCUSTOM5` (and their
 `_TOG` variants). See `modules/bastardkb/bk_pointing_device/introspection.h`.
 
-## OLED
+## Roost OLED
 
-- Rows 0–7: layer artwork.
-- Rows 7–10: key guide for the active layer.
-- Row 13: current DPI and active pointing mode (`SNIP`, `DRAG`, `CURS`,
-  `ZOOM`, `TABS`, `HIST`, `BRIT`, …; `+SNIP` when sniping stacks on another
-  mode). Toggled modes stay shown until turned off.
-- Row 14: active modifiers.
-- Row 15: Num/Caps/Scroll Lock and WPM.
+On the base layer the bat sways three pixels each way over 3.34 seconds.
+The branch, feet and readouts stay fixed. The [seven layer guides](oled/roost-guides.png)
+show the default keys for the highlighted hand. VIA remaps do not change
+the artwork.
+
+QMK draws the WPM, DPI, active modifiers and lock indicators live. `CW`
+means Caps Word, `CAP` means Caps Lock and `LK` means Layer Lock. The
+Pointer guide shows the current pointing mode. A trailing `+` means
+sniping is active alongside that mode.
+
+![Sleeping fruit bat holding a fig](oled/roost.gif)
+
+After 30 seconds without keyboard or trackpad input, the readouts give
+way to falling leaves. The display turns off at 60 seconds of inactivity.
+Input restores the current layer, including any layer you locked. Adjust
+`ROOST_IDLE_MS` and `OLED_TIMEOUT` in [config.h](config.h) in milliseconds.
+
+![Idle animation rendered from the firmware display buffer](oled/roost-idle.gif)
+
+### Updating the artwork
+
+The [Aseprite source](oled/roost.aseprite) contains the 12-frame `Sway`
+loop and seven guides. After editing it, run this command from `oled/`
+to regenerate the bitmaps. The exporter removes the sample values and
+stores each distinct pose once. The firmware draws the leaves separately.
+
+```sh
+aseprite -b roost.aseprite --script export.lua > roost_frames.h.tmp && mv roost_frames.h.tmp roost_frames.h
+```
 
 ### Canopy mockup
 
@@ -113,6 +135,7 @@ with `QMK_HOME` pointing at a `bastardkb-qmk` checkout and this repository as
 the userspace (`git submodule update --init` for `modules/bastardkb`).
 
 Back up any VIA remaps and macros before flashing. This firmware fork can
-reset them when the build date changes.
+reset them when the build date changes. Flash the same UF2 to both halves
+so they agree on how to sync input activity and OLED status.
 If VIA keeps an older layout, assign
 `CW_TOGG` (`0x7C73`) and `QK_LLCK` (`0x7C7B`) at the positions above.

@@ -5,6 +5,9 @@ SPLIT_KEYBOARD = yes
 
 OLED_ENABLE = yes
 OLED_DRIVER = ssd1306
+ifeq ($(OLED_ENABLE),yes)
+    SRC += oled/roost.c
+endif
 
 WPM_ENABLE = yes
 CAPS_WORD_ENABLE = yes
