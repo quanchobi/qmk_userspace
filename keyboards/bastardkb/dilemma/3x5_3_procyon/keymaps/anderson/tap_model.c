@@ -1,19 +1,24 @@
 #include "quantum.h"
 #include "layers.h"
 #include "tap_model.h"
+#include "tap_stats.h"
 
 bool    tap_model_enabled;
 uint8_t tap_model_overrides;
 
 typedef struct {
     keyevent_t event;
+    uint32_t   time;
     uint8_t    pause_ticks;
+    bool       home;
+    bool       shift;
 } press_t;
 
 static press_t  previous;
 static press_t  latest;
 static uint32_t last_release;
 static bool     after_text;
+static bool     pair_pending;
 
 static bool is_letter(uint16_t keycode) {
     return keycode >= KC_A && keycode <= KC_Z;
@@ -63,22 +68,53 @@ bool pre_process_record_user(uint16_t keycode, keyrecord_t *record) {
         return true;
     }
     uint8_t layer = get_highest_layer(layer_state);
-    if (layer == LAYER_MACROS && keycode == KC_NO && keymap_key_to_keycode(LAYER_BASE, event.key) == KC_G) {
-        if (event.pressed) {
-            tap_model_enabled = !tap_model_enabled;
-            after_text        = false;
+    if (layer == LAYER_MACROS && keycode == KC_NO) {
+        uint16_t base = keymap_key_to_keycode(LAYER_BASE, event.key);
+        if (base == KC_G || tap_stats_control(get_tap_keycode(base), event.pressed)) {
+            if (event.pressed) {
+                if (base == KC_G) {
+                    tap_model_enabled = !tap_model_enabled;
+                    tap_stats_close();
+                }
+                after_text   = false;
+                last_release = 0;
+                pair_pending = false;
+                previous     = (press_t){0};
+                latest       = (press_t){0};
+            }
+            return false;
         }
-        return false;
     }
-    if (!tap_model_enabled) {
+    if (layer != LAYER_MACROS || keycode == LT(LAYER_MACROS, KC_DEL)) {
+        tap_stats_close();
+    }
+    if (!tap_model_enabled && !tap_stats_active()) {
         return true;
     }
     if (event.pressed) {
-        uint32_t pause = timer_elapsed32(last_release);
+        uint32_t now   = timer_read32();
+        uint32_t pause = now - last_release;
         previous       = latest;
-        latest         = (press_t){event, after_text && pause < 450 ? pause / 10 : UINT8_MAX};
-        after_text     = false;
+        latest         = (press_t){
+            .event       = event,
+            .time        = now,
+            .pause_ticks = after_text && pause < TAP_PAUSE_LIMIT_MS ? pause / 10 : UINT8_MAX,
+            .home        = layer == LAYER_BASE && is_home_mod(keycode) && !get_mods() && !get_weak_mods() && !get_oneshot_mods(),
+            .shift       = keycode == LSFT_T(KC_F) || keycode == LSFT_T(KC_J),
+        };
+        pair_pending = tap_stats_active() && previous.home && previous.event.pressed && layer == LAYER_BASE &&
+                       is_letter(is_home_mod(keycode) ? get_tap_keycode(keycode) : keycode) &&
+                       chordal_hold_handedness(previous.event.key) != chordal_hold_handedness(event.key);
+        after_text = false;
     } else {
+        bool second_up = KEYEQ(event.key, latest.event.key);
+        if (pair_pending && (second_up || KEYEQ(event.key, previous.event.key))) {
+            tap_stats_pair(second_up, previous.shift, latest.time - previous.time, timer_elapsed32(latest.time), previous.pause_ticks);
+            pair_pending = false;
+        }
+        if (second_up) {
+            latest.event.pressed = false;
+        }
         uint16_t tap = get_tap_keycode(keycode);
         after_text   = (is_letter(tap) || tap == KC_SPC) && !get_mods() && layer == LAYER_BASE;
         last_release = timer_read32();
@@ -93,7 +129,7 @@ bool get_chordal_hold(uint16_t code, keyrecord_t *first, uint16_t other, keyreco
     if (!get_chordal_hold_default(first, second)) {
         return false;
     }
-    if (!tap_model_enabled || second->event.pressed || !IS_KEYEVENT(first->event) || !IS_KEYEVENT(second->event)) {
+    if ((!tap_model_enabled && !tap_stats_active()) || second->event.pressed || !IS_KEYEVENT(first->event) || !IS_KEYEVENT(second->event)) {
         return true;
     }
     if (previous.pause_ticks == UINT8_MAX || !KEYEQ(previous.event.key, first->event.key) ||
@@ -120,7 +156,8 @@ bool get_chordal_hold(uint16_t code, keyrecord_t *first, uint16_t other, keyreco
     uint16_t gap   = TIMER_DIFF_16(latest.event.time, first->event.time);
     uint16_t dwell = TIMER_DIFF_16(second->event.time, latest.event.time);
     bool predicted = predict_tap(gap, dwell, previous.pause_ticks, mods != MOD_LSFT);
-    if (!predicted) {
+    tap_stats_prediction(predicted, tap_model_enabled);
+    if (!tap_model_enabled || !predicted) {
         return true;
     }
     if (tap_model_overrides < UINT8_MAX) {

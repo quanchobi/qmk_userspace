@@ -74,6 +74,46 @@ Base, within 450 ms of recent typing. Existing Flow Tap decisions stand.
 Layer taps, same-hand rolls and Ctrl+B/C/D/Z keep their normal QMK behavior.
 There is no training, persistent typing history or host software.
 
+### Collecting timing statistics
+
+Collection and the model both start off. For a baseline, leave `G OFF` and
+hold Delete until the Macros guide appears. Tap `T`, release Delete and
+type normally. A highlighted WPM readout on Base means collection is live.
+The model scores eligible pairs in the background while `G OFF` keeps
+the usual QMK decisions.
+
+| While holding Delete | Action |
+| --- | --- |
+| Tap `T` | Start, pause or resume collection and show totals |
+| Tap `V` | Cycle through totals, gap, overlap, pause and the guide |
+| Hold `X` for one second while paused | Release `X` before Delete to clear the statistics |
+| Tap `G` | Toggle model decisions independently of collection |
+
+![Timing screens with simulated counts](oled/timing-guide.png)
+
+The collector counts consecutive overlapping presses on Base that start
+with an unmodified home-row mod and continue with an opposite-hand letter.
+A third press before either release replaces the pending pair. A **roll**
+releases the first key first. A **nested** pair releases the second key
+first. This includes fast pairs that Flow Tap handles before the model.
+
+- **Gap** measures the time between presses in milliseconds.
+- **Overlap** measures how long both keys were down. For nested pairs this
+  is the second key's entire dwell time.
+- **Pause** measures from the preceding letter or Space release to the
+  first press. `OTHER` includes pauses of 450 ms or more and missing context.
+
+`SHIFT PAIRS` counts pairs that started on a Shift mod-tap. `EVALUATED`
+counts model decisions, `WOULD TAP` counts positive predictions and
+`APPLIED` counts those that changed a hold into a tap. These counts cannot
+tell which action you intended. To compare intentional shortcuts with fast
+typing, run separate sessions and note the four screens before clearing.
+
+Only aggregate counts are kept in RAM. The collector saves no text, key
+identities or event history and sends no statistics to the computer.
+Each count stops at 65,535. Pausing preserves the counts until you clear
+them or power down. The separate G override counter resets on reboot.
+
 ### Replaying the experiment
 
 From this keymap directory, use a disposable BastardKB QMK checkout with
@@ -82,7 +122,7 @@ doesn't exist yet.
 
 ```sh
 cp -R tests/roost_tap_model "$QMK_HOME/tests/" &&
-cp tap_model.c tap_model.h layers.h "$QMK_HOME/tests/roost_tap_model/" &&
+cp tap_model.c tap_model.h tap_stats.c tap_stats.h layers.h "$QMK_HOME/tests/roost_tap_model/" &&
 make -C "$QMK_HOME" test:roost_tap_model
 ```
 

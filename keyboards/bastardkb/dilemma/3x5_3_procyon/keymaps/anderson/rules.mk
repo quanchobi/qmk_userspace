@@ -16,5 +16,5 @@ LAYER_LOCK_ENABLE = yes
 
 ifeq ($(TAP_MODEL),yes)
     OPT_DEFS += -DTAP_MODEL_ENABLE
-    SRC += tap_model.c
+    SRC += tap_model.c tap_stats.c
 endif

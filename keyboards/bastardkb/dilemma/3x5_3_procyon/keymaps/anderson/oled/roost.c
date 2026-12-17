@@ -5,6 +5,7 @@
 #include "roost_frames.h"
 #ifdef TAP_MODEL_ENABLE
 #    include "tap_model.h"
+#    include "tap_stats.h"
 #endif
 #include OLED_FONT_H
 
@@ -21,6 +22,7 @@ typedef struct {
 #ifdef TAP_MODEL_ENABLE
     bool     model_enabled;
     uint8_t  overrides;
+    tap_stats_view_t stats;
 #endif
 } roost_status_t;
 
@@ -50,6 +52,7 @@ static roost_status_t local_status(void) {
 #ifdef TAP_MODEL_ENABLE
         .model_enabled = tap_model_enabled,
         .overrides     = tap_model_overrides,
+        .stats         = tap_stats_view(),
 #endif
     };
     for (uint8_t layer = 1; layer <= LAYER_MACROS; ++layer) {
@@ -125,6 +128,54 @@ static void badge(uint8_t left, uint8_t top, const char *text, bool active, bool
     label(left + (border ? 6 : 2), top + (border ? 2 : 1), text);
 }
 
+#ifdef TAP_MODEL_ENABLE
+static void draw_timings(const tap_stats_view_t *view) {
+    static const char *const headings[] = {"", "TIMING", "GAP", "OVERLAP", "PAUSE"};
+    char text[24];
+    memset(screen, 0, sizeof(screen));
+    snprintf(text, sizeof(text), "%s %u/4", headings[view->page], (unsigned)view->page);
+    label(4, 5, text);
+    badge(85, 4, view->collecting ? "LIVE" : "PAUSED", view->collecting, false);
+    memset(screen + 2 * OLED_DISPLAY_WIDTH + 3, 1, 122);
+    if (view->page == TAP_SUMMARY) {
+        const tap_summary_t *summary = &view->summary;
+        const uint16_t counts[] = {summary->rolls, summary->nested, summary->shift, summary->evaluated, summary->predicted, summary->applied};
+        static const char *const labels[] = {"ROLLS", "NESTED", "SHIFT PAIRS", "EVALUATED", "WOULD TAP", "APPLIED"};
+        for (uint8_t row = 0; row < ARRAY_SIZE(counts); ++row) {
+            uint8_t top = 23 + row * 12 + (row >= 3 ? 5 : 0);
+            label(4, top, labels[row]);
+            snprintf(text, sizeof(text), "%5u", (unsigned)counts[row]);
+            label(94, top, text);
+        }
+    } else {
+        const uint16_t *limits = tap_limits[view->page];
+        label(4, 23, "MS        ROLL  NEST");
+        for (uint8_t bin = 0; bin < TAP_BINS; ++bin) {
+            uint8_t top = 36 + bin * 12;
+            unsigned low = bin ? limits[bin - 1] : 0;
+            if (bin < TAP_BINS - 1) {
+                snprintf(text, sizeof(text), "%u-%u", low, (unsigned)limits[bin] - 1);
+            } else if (view->page == TAP_PAUSE) {
+                snprintf(text, sizeof(text), "OTHER");
+            } else {
+                snprintf(text, sizeof(text), "%u+", low);
+            }
+            label(4, top, text);
+            snprintf(text, sizeof(text), "%5u %5u", (unsigned)view->bins[bin][0], (unsigned)view->bins[bin][1]);
+            label(58, top, text);
+        }
+    }
+    memset(screen + 12 * OLED_DISPLAY_WIDTH + 3, 0x20, 122);
+    if (view->clearing) {
+        badge(3, 111, view->ready ? "RELEASE X TO CLEAR" : "HOLD X FOR 1 SEC", true, false);
+    } else {
+        label(4, 107, view->collecting ? "T PAUSE" : "T START");
+        label(82, 107, view->page == TAP_PAUSE ? "V GUIDE" : "V NEXT");
+        label(4, 118, view->collecting ? "PAUSE BEFORE CLEAR" : "HOLD X 1S TO CLEAR");
+    }
+}
+#endif
+
 static const char *mode_name(roost_status_t status) {
     static const char names[MODE_LAST][5] = {
         [MODE_NORMAL] = "MOVE", [MODE_SNIPING] = "SNIP", [MODE_DRAGSCROLL] = "DRAG", [MODE_CURSOR] = "CURS",
@@ -139,6 +190,12 @@ static const char *mode_name(roost_status_t status) {
 }
 
 static void draw_status(uint8_t layer, roost_status_t status) {
+#ifdef TAP_MODEL_ENABLE
+    if (layer == LAYER_MACROS && status.stats.page > TAP_GUIDE && status.stats.page < TAP_PAGE_COUNT) {
+        draw_timings(&status.stats);
+        return;
+    }
+#endif
     bool    base    = layer == LAYER_BASE;
     bool    locked  = status.locks & (1u << layer);
     bool    stacked = status.sniping && status.mode != MODE_NORMAL && status.mode != MODE_SNIPING;
@@ -150,7 +207,14 @@ static void draw_status(uint8_t layer, roost_status_t status) {
         badge(base ? 2 : 91, base ? 19 : 5, status.recording == 1 ? "REC 1" : "REC 2", true, false);
     } else {
         snprintf(text, sizeof(text), "%u WPM", (unsigned)wpm);
-        label(base ? 4 : 125 - strlen(text) * 6, base ? 20 : 6, text);
+#ifdef TAP_MODEL_ENABLE
+        if (base && status.stats.collecting) {
+            badge(1, 19, text, true, false);
+        } else
+#endif
+        {
+            label(base ? 4 : 125 - strlen(text) * 6, base ? 20 : 6, text);
+        }
     }
     if (base) {
         snprintf(text, sizeof(text), "%u%s", (unsigned)status.dpi, status.dpi < 10000 ? "DPI" : "D");
@@ -185,6 +249,10 @@ static void draw_status(uint8_t layer, roost_status_t status) {
 #ifdef TAP_MODEL_ENABLE
         } else if (layer == LAYER_MACROS) {
             snprintf(text, sizeof(text), "G %s %u", status.model_enabled ? "ON" : "OFF", (unsigned)status.overrides);
+            memset(screen + 9 * OLED_DISPLAY_WIDTH, 0, 2 * OLED_DISPLAY_WIDTH);
+            badge(1, 74, status.stats.collecting ? "T STOP" : "T RUN", status.stats.collecting, false);
+            label(46, 75, "V VIEW");
+            label(94, 75, "X CLR");
 #endif
         } else if (layer == LAYER_MEDIA || layer == LAYER_MACROS) {
             snprintf(text, sizeof(text), "HOLD %s", layer == LAYER_MEDIA ? "ESC" : "DEL");
