@@ -32,6 +32,12 @@ touching the trackpad activates it.
   Permissive Hold recognizes a nested tap rather than activating a modifier
   immediately on the next key press. Layer-taps, including `Z` and `/`, still
   accept either hand.
+- Hold `Space` and tap `P` for Caps Word (`CWD`). Type an identifier like
+  `MAX_RETRIES`, then tap Space to return to normal typing. The regular
+  Caps Lock key is still on Navigation.
+- Hold `Tab` or `Space` and tap `G` to lock Function or Navigation. Hold
+  `Backspace` or `Enter` and tap `H` to lock Numeral or Symbols. Release the
+  thumb, then tap the same `G` or `H` again to unlock.
 
 ## Pointer layer
 
@@ -82,3 +88,8 @@ qmk compile -kb bastardkb/dilemma/3x5_3_procyon -km anderson
 
 with `QMK_HOME` pointing at a `bastardkb-qmk` checkout and this repository as
 the userspace (`git submodule update --init` for `modules/bastardkb`).
+
+Back up any VIA remaps and macros before flashing. This firmware fork can
+reset them when the build date changes.
+If VIA keeps an older layout, assign
+`CW_TOGG` (`0x7C73`) and `QK_LLCK` (`0x7C7B`) at the positions above.
