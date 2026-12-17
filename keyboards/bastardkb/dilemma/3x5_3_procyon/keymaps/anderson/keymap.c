@@ -137,16 +137,38 @@ const uint16_t PROGMEM keymaps[][MATRIX_ROWS][MATRIX_COLS] = {
                       KC_TILD, KC_UNDS, KC_RPRN, _______, XXXXXXX, XXXXXXX
   ),
 
-/**
- * \brief Macros layer.
- *
- * This is intended to be for user-defined macros.
- */
   [LAYER_MACROS] = LAYOUT_split_3x5_3(
-    XXXXXXX, XXXXXXX, XXXXXXX, XXXXXXX, XXXXXXX, XXXXXXX, XXXXXXX, XXXXXXX, XXXXXXX, XXXXXXX,
-    XXXXXXX, XXXXXXX, XXXXXXX, XXXXXXX, XXXXXXX, XXXXXXX, KC_LSFT, KC_LCTL, KC_LALT, KC_LGUI,
+    XXXXXXX, DM_REC1, DM_REC2, XXXXXXX, XXXXXXX, XXXXXXX, XXXXXXX, XXXXXXX, XXXXXXX, XXXXXXX,
+    XXXXXXX, DM_PLY1, DM_PLY2, DM_RSTP, XXXXXXX, XXXXXXX, KC_LSFT, KC_LCTL, KC_LALT, KC_LGUI,
     XXXXXXX, XXXXXXX, XXXXXXX, XXXXXXX, XXXXXXX, XXXXXXX, XXXXXXX, XXXXXXX, KC_RALT, XXXXXXX,
                       XXXXXXX, XXXXXXX, XXXXXXX, XXXXXXX, XXXXXXX, _______
   ),
 };
 // clang-format on
+
+#ifdef VIA_ENABLE
+void via_init_kb(void) {
+    if (!via_eeprom_is_valid()) {
+        return;
+    }
+
+    for (uint8_t row = 0; row < MATRIX_ROWS; ++row) {
+        for (uint8_t col = 0; col < MATRIX_COLS; ++col) {
+            uint16_t code = pgm_read_word(&keymaps[LAYER_MACROS][row][col]);
+            uint16_t previous = (code >= DM_REC1 && code <= DM_PLY2) ? KC_NO : code;
+            if (dynamic_keymap_get_keycode(LAYER_MACROS, row, col) != previous) {
+                return;
+            }
+        }
+    }
+
+    for (uint8_t row = 0; row < MATRIX_ROWS; ++row) {
+        for (uint8_t col = 0; col < MATRIX_COLS; ++col) {
+            uint16_t code = pgm_read_word(&keymaps[LAYER_MACROS][row][col]);
+            if (code >= DM_REC1 && code <= DM_PLY2) {
+                dynamic_keymap_set_keycode(LAYER_MACROS, row, col, code);
+            }
+        }
+    }
+}
+#endif

@@ -14,18 +14,32 @@ typedef struct {
     bool     sniping : 1;
     bool     caps_word : 1;
     uint8_t  locks;
+    uint8_t  recording;
 } roost_status_t;
 
 _Static_assert(sizeof(roost_status_t) <= RPC_M2S_BUFFER_SIZE, "OLED status exceeds the split RPC buffer");
 
 static roost_status_t remote_status;
 static uint8_t        screen[OLED_MATRIX_SIZE];
+static uint8_t        recording_slot;
+
+bool dynamic_macro_record_start_user(int8_t direction) {
+    recording_slot = direction > 0 ? 1 : 2;
+    return true;
+}
+
+bool dynamic_macro_record_end_user(int8_t direction) {
+    recording_slot = 0;
+    return true;
+}
+
 static roost_status_t local_status(void) {
     roost_status_t status = {
         .dpi       = pointing_device_get_cpi(),
         .mode      = bkpd_mode_get_active_id(),
         .sniping   = bkpd_mode_is_sniping(),
         .caps_word = is_caps_word_on(),
+        .recording = recording_slot,
     };
     for (uint8_t layer = 1; layer <= LAYER_MACROS; ++layer) {
         if (is_layer_locked(layer)) {
@@ -121,8 +135,12 @@ static void draw_status(uint8_t layer, roost_status_t status) {
     led_t   leds    = host_keyboard_led_state();
     uint8_t wpm     = get_current_wpm();
     char    text[16];
-    snprintf(text, sizeof(text), "%u WPM", (unsigned)wpm);
-    label(base ? 4 : 125 - strlen(text) * 6, base ? 20 : 6, text);
+    if (status.recording) {
+        badge(base ? 2 : 91, base ? 19 : 5, status.recording == 1 ? "REC 1" : "REC 2", true, false);
+    } else {
+        snprintf(text, sizeof(text), "%u WPM", (unsigned)wpm);
+        label(base ? 4 : 125 - strlen(text) * 6, base ? 20 : 6, text);
+    }
     if (base) {
         snprintf(text, sizeof(text), "%u%s", (unsigned)status.dpi, status.dpi < 10000 ? "DPI" : "D");
         label(4, 30, text);

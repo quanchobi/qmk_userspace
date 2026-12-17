@@ -6,7 +6,8 @@ QWERTY with [home row mods](https://precondition.github.io/home-row-mods) and
 
 Builds against [`bastardkb/bastardkb-qmk`](https://github.com/bastardkb/bastardkb-qmk)
 `main` with the `bastardkb/bk_pointing_device` and `bastardkb/argos` modules
-(see `keymap.json`). VIA is enabled.
+(see `keymap.json`). Argos uses VIA's USB protocol and dynamic keymap
+storage. The keyboard works without opening a configurator.
 
 ## Layers
 
@@ -19,7 +20,7 @@ Builds against [`bastardkb/bastardkb-qmk`](https://github.com/bastardkb/bastardk
 | Pointer    | hold `Z` or `/`, or move the trackpad           | Mouse buttons, scroll, pointing modes, DPI   |
 | Numeral    | hold `Backspace`                                | Numpad on the left hand                      |
 | Symbols    | hold `Enter`                                    | Shifted symbols on the left hand             |
-| Macros     | hold `Delete`                                   | Reserved for user-defined macros             |
+| Macros     | hold `Delete`                                   | Record, stop and replay two QMK macros       |
 
 The pointer layer is also the auto mouse layer (`AUTO_MOUSE_DEFAULT_LAYER 4`):
 touching the trackpad activates it.
@@ -38,6 +39,26 @@ touching the trackpad activates it.
 - Hold `Tab` or `Space` and tap `G` to lock Function or Navigation. Hold
   `Backspace` or `Enter` and tap `H` to lock Numeral or Symbols. Release the
   thumb, then tap the same `G` or `H` again to unlock.
+
+## Dynamic macros
+
+Hold `Delete` with your right thumb and tap a key on the left.
+
+| Action | Slot 1 | Slot 2 |
+| ------ | ------ | ------ |
+| Record | `W` | `E` |
+| Play | `S` | `D` |
+| Stop recording | `F` | `F` |
+
+Release both keys after starting a recording. The keyboard returns to Base
+and the OLED replaces WPM with `REC 1` or `REC 2`. Type the sequence, then
+hold `Delete` and tap `F`. For example, record `git status` without Enter
+to insert it at the shell prompt whenever you hold `Delete` and tap `S`.
+
+[QMK dynamic macros](https://docs.qmk.fm/features/dynamic_macros) share
+256 key events (about 128 ordinary taps). Recording replaces that slot.
+Playback is disabled during recording to prevent recursion. Both slots
+live in RAM and clear on reset or power loss.
 
 ## Pointer layer
 
@@ -137,5 +158,7 @@ the userspace (`git submodule update --init` for `modules/bastardkb`).
 Back up any VIA remaps and macros before flashing. This firmware fork can
 reset them when the build date changes. Flash the same UF2 to both halves
 so they agree on how to sync input activity and OLED status.
+For same-day upgrades from Roost, the firmware fills the five new keys
+only if the saved Macros layer still matches the previous default.
 If VIA keeps an older layout, assign
 `CW_TOGG` (`0x7C73`) and `QK_LLCK` (`0x7C7B`) at the positions above.
