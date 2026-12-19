@@ -10,8 +10,7 @@ typedef struct {
     keyevent_t event;
     uint32_t   time;
     uint8_t    pause_ticks;
-    bool       home;
-    bool       shift;
+    uint16_t   home_code;
 } press_t;
 
 static press_t  previous;
@@ -38,6 +37,23 @@ static bool is_home_mod(uint16_t code) {
         default:
             return false;
     }
+}
+
+bool is_flow_tap_key(uint16_t keycode) {
+    // Argos calls this for both keys. Only defer a fresh Ctrl/Shift press
+    // after text. A typed D, F, J or K still provides context for the next key.
+    if (tap_model_enabled && latest.event.pressed && latest.home_code && latest.home_code == keycode && latest.pause_ticks != UINT8_MAX) {
+        uint8_t mods = QK_MOD_TAP_GET_MODS(keycode);
+        if (mods == MOD_LCTL || mods == MOD_LSFT) {
+            return false;
+        }
+    }
+    // Match QMK's default eligibility. Argos still supplies the saved term.
+    if (get_mods() & (MOD_MASK_CG | MOD_BIT_LALT)) {
+        return false;
+    }
+    uint16_t tap = get_tap_keycode(keycode);
+    return is_letter(tap) || tap == KC_SPC || tap == KC_DOT || tap == KC_COMM || tap == KC_SCLN || tap == KC_SLSH;
 }
 
 static bool predict_tap(uint16_t gap_ms, uint16_t dwell_ms, uint8_t pause_ticks, bool shortcut) {
@@ -94,22 +110,23 @@ bool pre_process_record_user(uint16_t keycode, keyrecord_t *record) {
     if (event.pressed) {
         uint32_t now   = timer_read32();
         uint32_t pause = now - last_release;
+        bool home      = layer == LAYER_BASE && is_home_mod(keycode) && !get_mods() && !get_weak_mods() && !get_oneshot_mods();
         previous       = latest;
         latest         = (press_t){
             .event       = event,
             .time        = now,
             .pause_ticks = after_text && pause < TAP_PAUSE_LIMIT_MS ? pause / 10 : UINT8_MAX,
-            .home        = layer == LAYER_BASE && is_home_mod(keycode) && !get_mods() && !get_weak_mods() && !get_oneshot_mods(),
-            .shift       = keycode == LSFT_T(KC_F) || keycode == LSFT_T(KC_J),
+            .home_code   = home ? keycode : KC_NO,
         };
-        pair_pending = tap_stats_active() && previous.home && previous.event.pressed && layer == LAYER_BASE &&
+        pair_pending = tap_stats_active() && previous.home_code && previous.event.pressed && layer == LAYER_BASE &&
                        is_letter(is_home_mod(keycode) ? get_tap_keycode(keycode) : keycode) &&
                        chordal_hold_handedness(previous.event.key) != chordal_hold_handedness(event.key);
         after_text = false;
     } else {
         bool second_up = KEYEQ(event.key, latest.event.key);
         if (pair_pending && (second_up || KEYEQ(event.key, previous.event.key))) {
-            tap_stats_pair(second_up, previous.shift, latest.time - previous.time, timer_elapsed32(latest.time), previous.pause_ticks);
+            bool shift = QK_MOD_TAP_GET_MODS(previous.home_code) == MOD_LSFT;
+            tap_stats_pair(second_up, shift, latest.time - previous.time, timer_elapsed32(latest.time), previous.pause_ticks);
             pair_pending = false;
         }
         if (second_up) {
@@ -153,8 +170,12 @@ bool get_chordal_hold(uint16_t code, keyrecord_t *first, uint16_t other, keyreco
                 return true;
         }
     }
-    uint16_t gap   = TIMER_DIFF_16(latest.event.time, first->event.time);
     uint16_t dwell = TIMER_DIFF_16(second->event.time, latest.event.time);
+    // Preserve deliberate nested shortcuts even when the presses are nearly simultaneous.
+    if ((mods == MOD_LCTL || mods == MOD_LSFT) && dwell >= 60) {
+        return true;
+    }
+    uint16_t gap   = TIMER_DIFF_16(latest.event.time, first->event.time);
     bool predicted = predict_tap(gap, dwell, previous.pause_ticks, mods != MOD_LSFT);
     tap_stats_prediction(predicted, tap_model_enabled);
     if (!tap_model_enabled || !predicted) {

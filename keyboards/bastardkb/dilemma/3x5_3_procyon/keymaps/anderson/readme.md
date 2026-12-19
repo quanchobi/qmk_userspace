@@ -49,10 +49,16 @@ appears, then tap the unused G position to switch the model on or off.
 The guide shows `G ON` or `G OFF` and a count of holds changed to taps
 since power-up (maximum 255). Rebooting turns it off and clears the count.
 
-Try alternating the two settings in a scratch buffer. Compare words like
-`file`, `do` and `also`, then test intentional Shift+I and Ctrl+O after
-typing. A very fast shortcut can become two letters. The counter measures
-interventions, regardless of whether you wanted them.
+With `G OFF`, Flow Tap can send a letter immediately when you start a
+shortcut within its configured window (150 ms by default). With `G ON`,
+an unmodified D, K, F or J on Base after a letter or Space can wait for
+release order. This can delay the letter until release. The G counter
+only counts holds changed to taps, so a recovered shortcut adds nothing.
+
+In a scratch buffer, compare words like `file`, `do` and `also` with
+shortcuts immediately after text. Hold K and tap W for Ctrl+W, D and U
+for Ctrl+U, F and I or O for capitals, and K and B for Ctrl+B. Release
+the second key first. Quick same-hand D+B still types letters.
 
 ### How the model decides
 
@@ -70,8 +76,10 @@ in order, followed by its bias.
 Only a positive score changes a hold to a tap. The decision runs on the
 second key's release, while the first is still held. It adds no timeout.
 The model looks at opposite-hand home-row mod taps followed by letters on
-Base, within 450 ms of recent typing. Existing Flow Tap decisions stand.
-Layer taps, same-hand rolls and Ctrl+B/C/D/Z keep their normal QMK behavior.
+Base, within 450 ms of recent typing. For Ctrl and Shift, a nested tap
+lasting at least 60 ms keeps the hold even if the presses were close
+together. Shorter nested taps can still produce two letters. The model
+also skips Ctrl+B/C/D/Z. Layer taps and same-hand rolls keep QMK's rules.
 There is no training, persistent typing history or host software.
 
 ### Collecting timing statistics
@@ -80,7 +88,8 @@ Collection and the model both start off. For a baseline, leave `G OFF` and
 hold Delete until the Macros guide appears. Tap `T`, release Delete and
 type normally. A highlighted WPM readout on Base means collection is live.
 The model scores eligible pairs in the background while `G OFF` keeps
-the usual QMK decisions.
+the usual QMK decisions. Pairs settled early by Flow Tap never reach
+the model, so the number evaluated can differ between settings.
 
 | While holding Delete | Action |
 | --- | --- |
@@ -128,9 +137,11 @@ make -C "$QMK_HOME" test:roost_tap_model
 
 The host tests replay key events through QMK with Chordal Hold, Permissive
 Hold and the default 150 ms Flow Tap term. They check USB reports with the
-model off and on. With QMK revision `74f820a6`, the sweep changed 16 of 280
-synthetic pairs (10 Shift, 6 Ctrl). None changed with the 80 ms or 600 ms
-pause. These cases have no labels for user intent, so accuracy is unknown.
+model off and on. With QMK revision `74f820a6`, the sweep changed 59 of 280
+synthetic nested pairs. At an 80 ms pause, 45 taps became holds. At
+180–380 ms, 14 holds became taps. Nothing changed at 600 ms. The sweep
+measures behavior, not accuracy. Separate tests check the mixed shortcuts
+and a rolling `fi` after an 80 ms pause.
 
 ## Dynamic macros
 

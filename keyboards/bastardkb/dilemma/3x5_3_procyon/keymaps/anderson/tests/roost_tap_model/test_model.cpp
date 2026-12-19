@@ -22,14 +22,16 @@ class RoostTapModel : public TestFixture {
         tap_stats_close();
     }
 
-    bool nested(uint16_t mod, uint16_t other, unsigned pause, unsigned gap, unsigned dwell, bool same_hand = false) {
+    bool nested(uint16_t mod, uint16_t other, unsigned pause, unsigned gap, unsigned dwell, bool same_hand = false, uint16_t before = KC_Q) {
         TestDriver driver;
-        auto prefix = KeymapKey(0, 0, 0, KC_Q);
-        auto first = KeymapKey(0, 3, 1, mod);
-        auto second = KeymapKey(0, same_hand ? 2 : 7, 0, other);
+        bool right = mod == LCTL_T(KC_K) || mod == LSFT_T(KC_J);
+        auto prefix = KeymapKey(0, 0, 0, before);
+        auto first = KeymapKey(0, right ? 7 : 3, 1, mod);
+        bool other_right = same_hand ? right : !right;
+        auto second = KeymapKey(0, other_right ? 7 : 2, 0, other);
         set_keymap({prefix, first, second});
         idle_for(550);
-        EXPECT_REPORT(driver, (KC_Q));
+        EXPECT_REPORT(driver, (get_tap_keycode(before)));
         EXPECT_EMPTY_REPORT(driver);
         tap_key(prefix, 35);
         VERIFY_AND_CLEAR(driver);
@@ -38,10 +40,14 @@ class RoostTapModel : public TestFixture {
         std::vector<uint8_t> keys;
         report_keyboard_t last = {};
         uint8_t modifier = 0;
+        uint8_t mods_on_other = 0;
         EXPECT_ANY_REPORT(driver).WillRepeatedly([&](report_keyboard_t &report) {
             for (auto key : report.keys) {
                 if (key && std::find(std::begin(last.keys), std::end(last.keys), key) == std::end(last.keys)) {
                     keys.push_back(key);
+                    if (key == get_tap_keycode(other)) {
+                        mods_on_other = report.mods;
+                    }
                 }
             }
             modifier |= report.mods;
@@ -55,6 +61,7 @@ class RoostTapModel : public TestFixture {
         idle_for(10);
         EXPECT_EQ(get_mods(), 0);
         EXPECT_EQ(last.mods, 0);
+        EXPECT_EQ(mods_on_other, modifier);
         EXPECT_THAT(last.keys, testing::Each(0));
         if (modifier) {
             EXPECT_EQ(modifier, QK_MOD_TAP_GET_MODS(mod));
@@ -66,6 +73,50 @@ class RoostTapModel : public TestFixture {
         return modifier == 0;
     }
 };
+
+TEST_F(RoostTapModel, ShortcutsImmediatelyAfterText) {
+    for (bool enabled : {false, true}) {
+        tap_model_enabled = enabled;
+        // Last letter of each word, 80 ms pause, then a nested chord.
+        EXPECT_EQ(nested(LCTL_T(KC_K), KC_W, 80, 110, 70, false, LCTL_T(KC_D)), !enabled);
+        EXPECT_EQ(nested(LCTL_T(KC_D), KC_U, 80, 110, 70, false, KC_T), !enabled);
+        EXPECT_EQ(nested(LSFT_T(KC_F), KC_I, 80, 110, 70, false, KC_N), !enabled);
+        EXPECT_EQ(nested(LSFT_T(KC_F), KC_O, 80, 110, 70, false, KC_Y), !enabled);
+        EXPECT_EQ(nested(LCTL_T(KC_K), KC_B, 80, 110, 70, false, KC_G), !enabled);
+        EXPECT_EQ(nested(LSFT_T(KC_J), KC_E, 80, 110, 70), !enabled);
+        EXPECT_TRUE(nested(LCTL_T(KC_D), KC_B, 80, 110, 70, true, KC_G));
+        EXPECT_TRUE(nested(LALT_T(KC_S), KC_I, 80, 110, 70, false, LCTL_T(KC_D)));
+        EXPECT_TRUE(nested(LGUI_T(KC_A), KC_I, 80, 110, 70));
+    }
+}
+
+TEST_F(RoostTapModel, FastTypingStillRolls) {
+    tap_model_enabled = true;
+    TestDriver driver;
+    auto prefix = KeymapKey(0, 0, 0, KC_Q);
+    auto first = KeymapKey(0, 3, 1, LSFT_T(KC_F));
+    auto second = KeymapKey(0, 7, 0, KC_I);
+    set_keymap({prefix, first, second});
+    idle_for(550);
+    EXPECT_REPORT(driver, (KC_Q));
+    EXPECT_EMPTY_REPORT(driver);
+    tap_key(prefix, 35);
+    VERIFY_AND_CLEAR(driver);
+    idle_for(80);
+    EXPECT_REPORT(driver, (KC_F));
+    EXPECT_REPORT(driver, (KC_F, KC_I));
+    EXPECT_REPORT(driver, (KC_I));
+    EXPECT_EMPTY_REPORT(driver);
+    first.press();
+    idle_for(75);
+    second.press();
+    idle_for(20);
+    first.release();
+    idle_for(50);
+    second.release();
+    run_one_scan_loop();
+    VERIFY_AND_CLEAR(driver);
+}
 
 TEST_F(RoostTapModel, CompareNestedPairs) {
     for (bool enabled : {false, true}) {
@@ -84,7 +135,7 @@ TEST_F(RoostTapModel, CompareNestedPairs) {
         EXPECT_FALSE(nested(LCTL_T(KC_K), LCTL_T(KC_D), 180, 10, 34));
         EXPECT_FALSE(nested(LCTL_T(KC_K), LT(4, KC_Z), 180, 10, 34));
         EXPECT_FALSE(nested(LALT_T(KC_X), KC_O, 180, 10, 34));
-        EXPECT_EQ(tap_model_overrides, enabled ? 3 : 0);
+        EXPECT_EQ(tap_model_overrides, enabled ? 4 : 0);
     }
 }
 
@@ -120,21 +171,24 @@ TEST_F(RoostTapModel, TimingSweep) {
                     tap_model_enabled = true;
                     bool model = nested(mod, KC_I, pause, gap, dwell);
                     EXPECT_EQ(baseline, pause < FLOW_TAP_TERM);
-                    if (baseline || pause >= 450 || gap >= 50 || dwell >= 75) {
-                        EXPECT_EQ(baseline, model);
+                    if (pause >= TAP_PAUSE_LIMIT_MS || gap >= 50 || dwell >= 60) {
+                        EXPECT_FALSE(model);
                     }
                     changed += model != baseline;
                 }
             }
             printf("%s pause %u ms, %u/28 changed\n", mod == LSFT_T(KC_F) ? "Shift" : "Ctrl", pause, changed);
+            if (pause == 80) {
+                EXPECT_EQ(changed, mod == LSFT_T(KC_F) ? 22 : 23);
+            }
         }
     }
     tap_stats_control(KC_T, true);
     auto totals = tap_stats_view().summary;
     EXPECT_EQ(totals.nested, 560);
     EXPECT_EQ(totals.shift, 280);
-    EXPECT_EQ(totals.predicted, 32);
-    EXPECT_EQ(totals.applied, 16);
+    EXPECT_EQ(totals.predicted, 39);
+    EXPECT_EQ(totals.applied, 25);
 }
 
 TEST_F(RoostTapModel, ObserveWithoutChangingReports) {
